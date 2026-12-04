@@ -25,5 +25,5 @@ urlpatterns = [
     re_path(r'^media/(?P<path>.*)$', serve, {'document_root': settings.MEDIA_ROOT}),
     path('admin/', admin.site.urls),
     path('', views.most_requested, name='most_requested'),
-    path('ip/', views.get_ip, name='get_ip'),
+    re_path(r'^ip/(?:(?P<ip>[^/]+)/)?$', views.get_ip, name='get_ip'),
 ]
