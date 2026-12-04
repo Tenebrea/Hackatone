@@ -25,5 +25,10 @@ urlpatterns = [
     re_path(r'^media/(?P<path>.*)$', serve, {'document_root': settings.MEDIA_ROOT}),
     path('admin/', admin.site.urls),
     path('', views.most_requested, name='most_requested'),
+    path('most-path/', views.most_path, name='most_path'),
+    path('ip-terminal/', views.ip_terminal, name='ip_terminal'),
+    path('api/most-requested/', views.most_requested_api, name='most_requested_api'),
+    path('api/most-path/', views.most_path_api, name='most_path_api'),
+    path('api/ip-terminal/', views.ip_terminal_api, name='ip_terminal_api'),
     path('ip/', views.get_ip, name='get_ip'),
 ]

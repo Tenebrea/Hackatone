@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Информация об IP-адресе {{ ip.address }}</title>
+    <style>
+        body {
+            max-width: 760px;
+            margin: 2rem auto;
+            padding: 0 1rem;
+            font-family: sans-serif;
+            color: #222;
+        }
+
+        h1 {
+            overflow-wrap: anywhere;
+        }
+
+        dl {
+            margin: 1.5rem 0;
+        }
+
+        .info-row {
+            display: grid;
+            grid-template-columns: minmax(12rem, 1fr) 2fr;
+            gap: 1rem;
+            padding: 0.75rem 0;
+            border-bottom: 1px solid #ddd;
+        }
+
+        dt {
+            font-weight: 600;
+        }
+
+        dd {
+            margin: 0;
+            overflow-wrap: anywhere;
+        }
+
+        @media (max-width: 520px) {
+            .info-row {
+                grid-template-columns: 1fr;
+                gap: 0.3rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <h1>Информация об IP-адресе: {{ ip.address }}</h1>
+
+    <dl>
+        <div class="info-row"><dt>Валидный адрес</dt><dd>{{ ip.is_valid }}</dd></div>
+        <div class="info-row"><dt>Страна</dt><dd>{{ ip.country }}</dd></div>
+        <div class="info-row"><dt>Код страны</dt><dd>{{ ip.country_code }}</dd></div>
+        <div class="info-row"><dt>Континент</dt><dd>{{ ip.continent }}</dd></div>
+        <div class="info-row"><dt>Код континента</dt><dd>{{ ip.continent_code }}</dd></div>
+        <div class="info-row"><dt>Валюта</dt><dd>{{ ip.currency }}</dd></div>
+        <div class="info-row"><dt>Код региона</dt><dd>{{ ip.region_code }}</dd></div>
+        <div class="info-row"><dt>Регион</dt><dd>{{ ip.region }}</dd></div>
+        <div class="info-row"><dt>Город</dt><dd>{{ ip.city }}</dd></div>
+        <div class="info-row"><dt>Почтовый индекс</dt><dd>{{ ip.zip }}</dd></div>
+        <div class="info-row"><dt>Широта</dt><dd>{{ ip.lat }}</dd></div>
+        <div class="info-row"><dt>Долгота</dt><dd>{{ ip.lon }}</dd></div>
+        <div class="info-row"><dt>Часовой пояс</dt><dd>{{ ip.timezone }}</dd></div>
+        <div class="info-row"><dt>Смещение UTC (секунды)</dt><dd>{{ ip.utc_offset }}</dd></div>
+        <div class="info-row"><dt>Провайдер</dt><dd>{{ ip.isp }}</dd></div>
+        <div class="info-row"><dt>Организация</dt><dd>{{ ip.org }}</dd></div>
+        <div class="info-row"><dt>Имя хоста</dt><dd>{{ ip.hostname }}</dd></div>
+        <div class="info-row"><dt>IP-адрес</dt><dd>{{ ip.address }}</dd></div>
+        <div class="info-row"><dt>Мобильная сеть</dt><dd>{{ ip.is_mobile }}</dd></div>
+        <div class="info-row"><dt>Прокси</dt><dd>{{ ip.is_proxy }}</dd></div>
+        <div class="info-row"><dt>Страна ЕС</dt><dd>{{ ip.is_eu }}</dd></div>
+        <div class="info-row"><dt>Страна ЕЭЗ</dt><dd>{{ ip.is_eea }}</dd></div>
+        <div class="info-row"><dt>Языки</dt><dd>{{ ip.languages }}</dd></div>
+        <div class="info-row"><dt>Тип населённой зоны</dt><dd>{{ ip.urbanisation }}</dd></div>
+        <div class="info-row"><dt>Дата-центр</dt><dd>{{ ip.is_datacenter }}</dd></div>
+        <div class="info-row"><dt>Хостинг</dt><dd>{{ ip.is_hosting }}</dd></div>
+        <div class="info-row"><dt>Tor</dt><dd>{{ ip.is_tor }}</dd></div>
+        <div class="info-row"><dt>VPN</dt><dd>{{ ip.is_vpn }}</dd></div>
+        <div class="info-row"><dt>iCloud Private Relay</dt><dd>{{ ip.is_icloud_relay }}</dd></div>
+        <div class="info-row"><dt>Анонимный адрес</dt><dd>{{ ip.is_anonymous }}</dd></div>
+        <div class="info-row"><dt>Зарезервированный адрес (bogon)</dt><dd>{{ ip.is_bogon }}</dd></div>
+        <div class="info-row"><dt>Связан с нарушениями</dt><dd>{{ ip.is_abuser }}</dd></div>
+        <div class="info-row"><dt>Уровень угрозы</dt><dd>{{ ip.threat_level }}</dd></div>
+        <div class="info-row"><dt>Записей в блок-листах</dt><dd>{{ ip.blocklist_count }}</dd></div>
+        <div class="info-row"><dt>ASN</dt><dd>{{ ip.asn }}</dd></div>
+        <div class="info-row"><dt>Название ASN</dt><dd>{{ ip.asn_name }}</dd></div>
+        <div class="info-row"><dt>Маршрут</dt><dd>{{ ip.route }}</dd></div>
+        <div class="info-row"><dt>Email для жалоб</dt><dd>{{ ip.abuse_email }}</dd></div>
+    </dl>
+</body>
+</html>
