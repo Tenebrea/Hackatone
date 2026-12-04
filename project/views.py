@@ -5,7 +5,8 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from django.core.cache import cache
-from django.db.models import Count, Max, Min
+from django.db.models import Count, F, Max, Min, TextField, Value
+from django.db.models.functions import Coalesce, Length, NullIf, StrIndex, Substr
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import render
 from django.utils import timezone
@@ -101,3 +102,69 @@ def get_ip(request, ip=None):
         cache.set(cache_key, data, IP_LOOKUP_TTL)
 
     return JsonResponse(data)
+
+
+def most_requested_path(request):
+    try:
+        limit = int(request.GET.get("max", DEFAULT_LIMIT))
+    except (TypeError, ValueError):
+        return HttpResponseBadRequest("Invalid limit")
+    limit = max(1, min(limit, MAX_LIMIT))
+
+    start = _aware(parse_datetime(request.GET.get("date_from", "")))
+    end = _aware(parse_datetime(request.GET.get("date_to", "")))
+    if request.GET.get("date_from") and start is None:
+        return HttpResponseBadRequest("Invalid start")
+    if request.GET.get("date_to") and end is None:
+        return HttpResponseBadRequest("Invalid end")
+
+    if start is None or end is None:
+        bounds = WebRequest.objects.aggregate(
+            earliest=Min("date_time"),
+            latest=Max("date_time"),
+        )
+        if start is None:
+            start = bounds["earliest"]
+        if end is None:
+            end = bounds["latest"]
+
+    if start and end and start > end:
+        return HttpResponseBadRequest("start must be before end")
+
+    full_path = request.GET.get("full_path", "").lower() in {"1", "true", "on", "yes"}
+
+    qs = WebRequest.objects.filter(web_path__isnull=False).exclude(web_path="")
+    if start:
+        qs = qs.filter(date_time__gte=start)
+    if end:
+        qs = qs.filter(date_time__lte=end)
+
+    if full_path:
+        path_expression = F("web_path")
+    else:
+        path = F("web_path")
+        question = NullIf(StrIndex(path, Value("?")), Value(0))
+        no_query = Substr(path, 1, Coalesce(question - 1, Length(path)))
+        slash = NullIf(StrIndex(Substr(no_query, 2), Value("/")), Value(0))
+        path_expression = Substr(
+            no_query,
+            1,
+            Coalesce(slash, Length(no_query)),
+            output_field=TextField(),
+        )
+
+    rows = (
+        qs.annotate(group_path=path_expression)
+        .values("group_path")
+        .annotate(request_amount=Count("id"))
+        .order_by("-request_amount", "group_path")[:limit]
+    )
+    requests = [
+        {"web_path": row["group_path"], "amount": row["request_amount"]}
+        for row in rows
+    ]
+    return render(
+        request,
+        "most-request-path.html",
+        {"requests": requests, "full_path": full_path},
+    )
