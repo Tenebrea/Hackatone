@@ -25,7 +25,7 @@ SECRET_KEY = 'django-insecure-*udasn$+r8#!&wta^$wxbfosy5264d7&k(@_@$bleymzdcmb*&
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ['localhost', '.cloudpub.ru', '127.0.0.1']
 
 
 # Application definition
@@ -36,8 +36,7 @@ INSTALLED_APPS = [
     'django.contrib.contenttypes',
     'django.contrib.sessions',
     'django.contrib.messages',
-    'django.contrib.staticfiles',
-    'app'
+    'django.contrib.staticfiles'
 ]
 
 MIDDLEWARE = [
