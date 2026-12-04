@@ -5,7 +5,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from django.core.cache import cache
-from django.db.models import Count
+from django.db.models import Count, Max, Min
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import render
 from django.utils import timezone
@@ -42,6 +42,17 @@ def most_requested(request):
         return HttpResponseBadRequest("Invalid start")
     if request.GET.get("date_to") and end is None:
         return HttpResponseBadRequest("Invalid end")
+
+    if start is None or end is None:
+        bounds = WebRequest.objects.aggregate(
+            earliest=Min("date_time"),
+            latest=Max("date_time"),
+        )
+        if start is None:
+            start = bounds["earliest"]
+        if end is None:
+            end = bounds["latest"]
+
     if start and end and start > end:
         return HttpResponseBadRequest("start must be before end")
 
