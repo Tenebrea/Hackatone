@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # Virtual environment
 .venv/
 venv/
@@ -16,7 +15,3 @@ media/
 
 # Environment / secrets
 .env
-=======
-__pycache__/
-venv/
->>>>>>> origin/frontend
