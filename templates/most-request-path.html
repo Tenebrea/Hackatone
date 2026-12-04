@@ -1,0 +1,220 @@
+{% extends "base.html" %}
+
+{% block title %}Самые запрашиваемые пути{% endblock %}
+
+{% block styles %}
+    <style>
+        #chart-container { overflow-x: auto; }
+        #request-chart { display: block; }
+    </style>
+{% endblock %}
+
+{% block content %}
+    <div class="page-heading">
+        <div>
+            <p class="eyebrow">Аналитика маршрутов</p>
+            <h1>Самые запрашиваемые пути</h1>
+        </div>
+    </div>
+    {% csrf_token %}
+    <form id="filters" class="filter-card">
+        <label>
+            Начало периода:
+            <input id="period-start" name="date_from" type="datetime-local" step="1"
+                   value="{{ date_from }}" min="{{ date_from }}" max="{{ date_to }}" required>
+        </label>
+        <label>
+            Конец периода:
+            <input id="period-end" name="date_to" type="datetime-local" step="1"
+                   value="{{ date_to }}" min="{{ date_from }}" max="{{ date_to }}" required>
+        </label>
+        <label>
+            Количество отображаемых полных путей:
+            <input id="path-limit" name="max_path_count" type="number" min="1" step="1" value="10" required>
+        </label>
+    </form>
+
+    <section class="chart-card">
+        <div class="chart-header">
+            <div>
+                <p class="eyebrow">Рейтинг</p>
+                <h2>Количество запросов</h2>
+            </div>
+        </div>
+        <div id="chart-container">
+            <svg id="request-chart" role="img" aria-label="Количество запросов по полным путям"></svg>
+        </div>
+        <p id="chart-message" class="chart-message" aria-live="polite"></p>
+    </section>
+
+    <script>
+        const apiUrl = "{% url 'most_path_api' %}";
+        const startInput = document.getElementById("period-start");
+        const endInput = document.getElementById("period-end");
+        const limitInput = document.getElementById("path-limit");
+        const chart = document.getElementById("request-chart");
+        const message = document.getElementById("chart-message");
+        const localDatePattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
+
+        function parseDate(value) {
+            const localMatch = localDatePattern.exec(value);
+            if (!localMatch) return null;
+
+            const [, year, month, day, hour, minute, second = "0"] = localMatch;
+            const date = new Date(+year, +month - 1, +day, +hour, +minute, +second);
+            if (date.getFullYear() !== +year || date.getMonth() !== +month - 1 ||
+                date.getDate() !== +day || date.getHours() !== +hour ||
+                date.getMinutes() !== +minute || date.getSeconds() !== +second) {
+                return null;
+            }
+            return date;
+        }
+
+        function svgElement(name, attributes = {}, text = "") {
+            const element = document.createElementNS("http://www.w3.org/2000/svg", name);
+            for (const [key, value] of Object.entries(attributes)) {
+                element.setAttribute(key, value);
+            }
+            element.textContent = text;
+            return element;
+        }
+
+        let currentEntries = [];
+        function renderChart(entries) {
+            currentEntries = entries;
+            chart.replaceChildren();
+            chart.setAttribute("aria-label", "Запросов");
+
+            if (!entries.length) {
+                message.textContent = "За указанный период запросов нет.";
+                return;
+            }
+            message.textContent = "";
+
+            const longestPathWidth = Math.max(...entries.map(entry => entry.path.length * 7));
+            const margin = { top: 55, right: 45, bottom: 25, left: 60 };
+            const width = Math.max(
+                chart.parentElement.clientWidth,
+                longestPathWidth + margin.left + margin.right,
+                margin.left + 500
+            );
+            const rowHeight = 64;
+            const height = margin.top + entries.length * rowHeight + margin.bottom;
+            const plotWidth = width - margin.left - margin.right;
+            const maxCount = Math.max(...entries.map(entry => entry.amount));
+            const tickStep = Math.max(1, Math.ceil(maxCount / 5));
+
+            chart.setAttribute("viewBox", `0 0 ${width} ${height}`);
+            chart.setAttribute("width", width);
+            chart.setAttribute("height", height);
+            chart.append(svgElement("title", {}, "Запросов"));
+
+            const ticks = [];
+            for (let tick = 0; tick < maxCount; tick += tickStep) {
+                ticks.push(tick);
+            }
+            ticks.push(maxCount);
+            for (const tick of ticks) {
+                const x = margin.left + (tick / maxCount) * plotWidth;
+                chart.append(
+                    svgElement("line", {
+                        x1: x, y1: margin.top, x2: x,
+                        y2: height - margin.bottom, stroke: "#ddd"
+                    }),
+                    svgElement("text", {
+                        x, y: margin.top - 12, "text-anchor": "middle",
+                        fill: "#333", "font-size": 12
+                    }, String(tick))
+                );
+            }
+
+            chart.append(
+                svgElement("text", {
+                    x: margin.left + plotWidth / 2, y: 16,
+                    "text-anchor": "middle", fill: "#222", "font-size": 14
+                }, "Запросов"),
+                svgElement("line", {
+                    x1: margin.left, y1: margin.top,
+                    x2: width - margin.right, y2: margin.top,
+                    stroke: "#555"
+                })
+            );
+
+            entries.forEach(({ path, amount }, index) => {
+                const center = margin.top + rowHeight * (index + 0.5);
+                const barWidth = (amount / maxCount) * plotWidth;
+                const bar = svgElement("rect", {
+                    x: margin.left,
+                    y: center - 16,
+                    width: barWidth,
+                    height: 18,
+                    fill: "#3978c5"
+                });
+                bar.append(svgElement("title", {}, `${path}: ${amount}`));
+                chart.append(
+                    bar,
+                    svgElement("text", {
+                        x: margin.left + barWidth + 6, y: center - 2,
+                        "text-anchor": "start", fill: "#222", "font-size": 12
+                    }, String(amount)),
+                    svgElement("text", {
+                        x: margin.left, y: center + 22,
+                        "text-anchor": "start", fill: "#222", "font-size": 12
+                    }, path)
+                );
+            });
+        }
+
+        let activeController = null;
+        async function loadChart() {
+            activeController?.abort();
+
+            const start = parseDate(startInput.value);
+            const end = parseDate(endInput.value);
+            const maxPathCount = Number(limitInput.value);
+            if (!start || !end || start > end ||
+                !Number.isInteger(maxPathCount) || maxPathCount < 1) {
+                currentEntries = [];
+                chart.replaceChildren();
+                message.textContent = "Проверьте даты периода и количество путей.";
+                return;
+            }
+
+            const params = new URLSearchParams({
+                date_from: startInput.value,
+                date_to: endInput.value,
+                max: String(maxPathCount)
+            });
+            activeController = new AbortController();
+            try {
+                const response = await fetch(`${apiUrl}?${params}`, {
+                    signal: activeController.signal,
+                    cache: "no-store"
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || `Ошибка сервера (${response.status})`);
+                }
+                renderChart(data);
+            } catch (error) {
+                if (error.name === "AbortError") return;
+                currentEntries = [];
+                chart.replaceChildren();
+                message.textContent = `Не удалось загрузить данные: ${error.message}`;
+            }
+        }
+
+        document.getElementById("filters").addEventListener("submit", event => {
+            event.preventDefault();
+            loadChart();
+        });
+
+        for (const input of [startInput, endInput, limitInput]) {
+            input.addEventListener("input", loadChart);
+            input.addEventListener("change", loadChart);
+        }
+
+        loadChart();
+        window.addEventListener("resize", () => renderChart(currentEntries));
+    </script>
+{% endblock %}

@@ -1,104 +1,67 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Самые запрашиваемые IP-адреса</title>
+{% extends "base.html" %}
+
+{% block title %}Самые запрашиваемые IP-адреса{% endblock %}
+
+{% block styles %}
     <style>
-        body {
-            max-width: 1100px;
-            margin: 2rem auto;
-            padding: 0 1rem;
-            font-family: sans-serif;
-        }
-
-        form {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: end;
-            gap: 1rem;
-        }
-
-        label {
-            display: grid;
-            gap: 0.4rem;
-        }
-
-        input, button {
-            box-sizing: border-box;
-            min-height: 2.5rem;
-            padding: 0.4rem 0.6rem;
-            font: inherit;
-        }
-
-        #chart-container {
-            overflow-x: auto;
-            margin-top: 1.5rem;
-        }
-
-        #request-chart {
-            display: block;
-            max-width: 100%;
-        }
-
-        #chart-message {
-            color: #555;
-        }
+        #chart-container { overflow-x: auto; }
+        #request-chart { display: block; max-width: 100%; }
     </style>
-</head>
-<body>
+{% endblock %}
+
+{% block content %}
+    <div class="page-heading">
+        <div>
+            <p class="eyebrow">Аналитика запросов</p>
+            <h1>Самые активные IP-адреса</h1>
+        </div>
+    </div>
     {% csrf_token %}
-    <form id="filters">
+    <form id="filters" class="filter-card">
         <label>
             Начало периода:
-            <input id="period-start" name="start" type="datetime-local" step="1" required>
+            <input id="period-start" name="date_from" type="datetime-local" step="1"
+                   value="{{ date_from }}" min="{{ date_from }}" max="{{ date_to }}" required>
         </label>
         <label>
             Конец периода:
-            <input id="period-end" name="end" type="datetime-local" step="1" required>
+            <input id="period-end" name="date_to" type="datetime-local" step="1"
+                   value="{{ date_to }}" min="{{ date_from }}" max="{{ date_to }}" required>
         </label>
         <label>
             Количество отображаемых адресов:
-            <input id="address-limit" name="limit" type="number" min="1" step="1" value="10" required>
+            <input id="address-limit" name="max_ip_count" type="number" min="1" step="1" value="10" required>
         </label>
-        <button type="submit">Обновить график</button>
     </form>
 
-    <h2>Запросов</h2>
-    <div id="chart-container">
-        <svg id="request-chart" role="img" aria-label="График запросов по IP-адресам"></svg>
-    </div>
-    <p id="chart-message" aria-live="polite"></p>
+    <section class="chart-card">
+        <div class="chart-header">
+            <div>
+                <p class="eyebrow">Рейтинг</p>
+                <h2>Количество запросов</h2>
+            </div>
+        </div>
+        <div id="chart-container">
+            <svg id="request-chart" role="img" aria-label="График запросов по IP-адресам"></svg>
+        </div>
+        <p id="chart-message" class="chart-message" aria-live="polite"></p>
+    </section>
 
-    {{ requests|json_script:"request-data" }}
     <script>
-        const requests = JSON.parse(document.getElementById("request-data").textContent);
-        const getIpUrl = "{% url 'get_ip' %}";
+        const ipInfoUrl = "{% url 'ip_info' %}";
+        const apiUrl = "{% url 'most_requested_api' %}";
         const startInput = document.getElementById("period-start");
         const endInput = document.getElementById("period-end");
         const limitInput = document.getElementById("address-limit");
         const chart = document.getElementById("request-chart");
         const message = document.getElementById("chart-message");
-        const datePattern = /^(\d{2})\.(\d{2})\.(\d{4}) (\d{2}):(\d{2}):(\d{2})$/;
         const localDatePattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
 
         function parseDate(value) {
             const localMatch = localDatePattern.exec(value);
-            if (localMatch) {
-                const [, year, month, day, hour, minute, second = "0"] = localMatch;
-                const date = new Date(+year, +month - 1, +day, +hour, +minute, +second);
-                if (date.getFullYear() !== +year || date.getMonth() !== +month - 1 ||
-                    date.getDate() !== +day || date.getHours() !== +hour ||
-                    date.getMinutes() !== +minute || date.getSeconds() !== +second) {
-                    return null;
-                }
-                return date;
-            }
+            if (!localMatch) return null;
 
-            const match = datePattern.exec(value);
-            if (!match) return null;
-
-            const [, day, month, year, hour, minute, second] = match;
+            const [, year, month, day, hour, minute, second = "0"] = localMatch;
             const date = new Date(+year, +month - 1, +day, +hour, +minute, +second);
             if (date.getFullYear() !== +year || date.getMonth() !== +month - 1 ||
                 date.getDate() !== +day || date.getHours() !== +hour ||
@@ -106,40 +69,6 @@
                 return null;
             }
             return date;
-        }
-
-        function requestDate(value) {
-            const parsed = parseDate(value);
-            if (parsed) return parsed;
-            const isoDate = new Date(value);
-            return Number.isNaN(isoDate.getTime()) ? null : isoDate;
-        }
-
-        function formatDate(date) {
-            const pad = value => String(value).padStart(2, "0");
-            return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
-                `T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-        }
-
-        const validRequests = requests
-            .map(request => ({ ...request, date: requestDate(request.request_datetime) }))
-            .filter(request => request.date);
-        const firstDate = validRequests.reduce(
-            (earliest, request) => request.date < earliest ? request.date : earliest,
-            validRequests[0]?.date
-        );
-        const lastDate = validRequests.reduce(
-            (latest, request) => request.date > latest ? request.date : latest,
-            validRequests[0]?.date
-        );
-
-        if (firstDate && lastDate) {
-            startInput.value = formatDate(firstDate);
-            endInput.value = formatDate(lastDate);
-            startInput.min = formatDate(firstDate);
-            startInput.max = formatDate(lastDate);
-            endInput.min = formatDate(firstDate);
-            endInput.max = formatDate(lastDate);
         }
 
         function svgElement(name, attributes = {}, text = "") {
@@ -151,27 +80,11 @@
             return element;
         }
 
-        function renderChart() {
+        let currentEntries = [];
+        function renderChart(entries) {
+            currentEntries = entries;
             chart.replaceChildren();
             chart.setAttribute("aria-label", "Запросов");
-
-            const start = parseDate(startInput.value);
-            const end = parseDate(endInput.value);
-            const limit = Number(limitInput.value);
-            if (!start || !end || start > end || !Number.isInteger(limit) || limit < 1) {
-                message.textContent = "Проверьте даты периода и количество адресов.";
-                return;
-            }
-
-            const counts = new Map();
-            for (const request of validRequests) {
-                if (request.date >= start && request.date <= end) {
-                    counts.set(request.user_ip, (counts.get(request.user_ip) || 0) + 1);
-                }
-            }
-            const entries = [...counts.entries()]
-                .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-                .slice(0, limit);
 
             if (!entries.length) {
                 message.textContent = "За указанный период запросов нет.";
@@ -179,12 +92,12 @@
             }
             message.textContent = "";
 
-            const width = Math.max(chart.parentElement.clientWidth, entries.length * 100 + 90);
+            const width = Math.max(chart.parentElement.clientWidth, entries.length * 130 + 90);
             const height = 440;
-            const margin = { top: 45, right: 20, bottom: 115, left: 60 };
+            const margin = { top: 45, right: 20, bottom: 65, left: 60 };
             const plotWidth = width - margin.left - margin.right;
             const plotHeight = height - margin.top - margin.bottom;
-            const maxCount = Math.max(...entries.map(([, count]) => count));
+            const maxCount = Math.max(...entries.map(entry => entry.amount));
             const tickStep = Math.max(1, Math.ceil(maxCount / 5));
 
             chart.setAttribute("viewBox", `0 0 ${width} ${height}`);
@@ -221,7 +134,7 @@
 
             const slotWidth = plotWidth / entries.length;
             const barWidth = slotWidth * 0.62;
-            entries.forEach(([ip, count], index) => {
+            entries.forEach(({ user_ip: ip, amount: count }, index) => {
                 const center = margin.left + slotWidth * (index + 0.5);
                 const barHeight = (count / maxCount) * plotHeight;
                 const bar = svgElement("rect", {
@@ -241,34 +154,67 @@
                 );
 
                 const link = svgElement("a", {
-                    href: `${getIpUrl}${getIpUrl.includes("?") ? "&" : "?"}ip=${encodeURIComponent(ip)}`
+                    href: `${ipInfoUrl}?ip=${encodeURIComponent(ip)}`
                 });
                 link.append(svgElement("text", {
                     x: center, y: margin.top + plotHeight + 24,
-                    transform: `rotate(-35 ${center} ${margin.top + plotHeight + 24})`,
-                    "text-anchor": "end", fill: "#1769aa", "font-size": 12,
+                    "text-anchor": "middle", fill: "#1769aa", "font-size": 12,
                     "text-decoration": "underline"
                 }, ip));
                 chart.append(link);
             });
         }
 
-        document.getElementById("filters").addEventListener("submit", event => {
-            event.preventDefault();
-            if (!event.currentTarget.reportValidity()) return;
+        let activeController = null;
+        async function loadChart() {
+            activeController?.abort();
 
             const start = parseDate(startInput.value);
             const end = parseDate(endInput.value);
+            const maxIpCount = Number(limitInput.value);
             if (!start || !end || start > end ||
-                (firstDate && start < firstDate) || (lastDate && end > lastDate)) {
-                message.textContent = "Период должен находиться между датами первого и последнего запроса.";
+                !Number.isInteger(maxIpCount) || maxIpCount < 1) {
+                currentEntries = [];
+                chart.replaceChildren();
+                message.textContent = "Проверьте даты периода и количество адресов.";
                 return;
             }
-            renderChart();
+
+            const params = new URLSearchParams({
+                date_from: startInput.value,
+                date_to: endInput.value,
+                max: String(maxIpCount)
+            });
+            activeController = new AbortController();
+            try {
+                const response = await fetch(`${apiUrl}?${params}`, {
+                    signal: activeController.signal,
+                    cache: "no-store"
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || `Ошибка сервера (${response.status})`);
+                }
+                renderChart(data);
+            } catch (error) {
+                if (error.name === "AbortError") return;
+                currentEntries = [];
+                chart.replaceChildren();
+                message.textContent = `Не удалось загрузить данные: ${error.message}`;
+            }
+        }
+
+        document.getElementById("filters").addEventListener("submit", event => {
+            event.preventDefault();
+            loadChart();
         });
 
-        renderChart();
-        window.addEventListener("resize", renderChart);
+        for (const input of [startInput, endInput, limitInput]) {
+            input.addEventListener("input", loadChart);
+            input.addEventListener("change", loadChart);
+        }
+
+        loadChart();
+        window.addEventListener("resize", () => renderChart(currentEntries));
     </script>
-</body>
-</html>
+{% endblock %}

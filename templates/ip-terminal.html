@@ -1,0 +1,287 @@
+{% extends "base.html" %}
+
+{% block title %}IP Terminal{% endblock %}
+
+{% block styles %}
+    <style>
+        #speed-control {
+            min-width: 220px;
+        }
+        #chart-container { overflow-x: auto; }
+        #request-chart { display: block; max-width: 100%; }
+    </style>
+{% endblock %}
+
+{% block content %}
+    <div class="page-heading">
+        <div>
+            <p class="eyebrow">Наблюдение в реальном времени</p>
+            <h1>IP Terminal</h1>
+        </div>
+    </div>
+    {% csrf_token %}
+    <form id="filters" class="filter-card terminal-controls">
+        <label>
+            Дата и время начала:
+            <input id="period-start" name="datetime_from" type="datetime-local" step="1"
+                   value="{{ datetime_from }}" required>
+        </label>
+        <label>
+            Скорость:
+            <select id="speed" name="speed">
+                <option value="1" {% if speed == 1 %}selected{% endif %}>x1</option>
+                <option value="2" {% if speed == 2 %}selected{% endif %}>x2</option>
+                <option value="4" {% if speed == 4 %}selected{% endif %}>x4</option>
+                <option value="8" {% if speed == 8 %}selected{% endif %}>x8</option>
+                <option value="16" {% if speed == 16 %}selected{% endif %}>x16</option>
+            </select>
+        </label>
+        <label>
+            Длина:
+            <input id="length" name="length" type="number" min="1" step="1" value="{{ length }}" required>
+        </label>
+        <label>
+            Количество интервалов:
+            <input id="interval-count" name="interval_count" type="number" min="1" step="1"
+                   value="{{ interval_count }}" required>
+        </label>
+        <button id="start-button" type="submit">Запустить</button>
+        <button id="pause-button" type="button" hidden>Пауза</button>
+        <button id="stop-button" type="button" hidden>Стоп</button>
+    </form>
+
+    <section class="chart-card">
+        <div class="chart-header">
+            <div>
+                <p class="eyebrow">Поток данных</p>
+                <h2>Количество запросов</h2>
+            </div>
+            <span class="live-indicator"><span></span> Live</span>
+        </div>
+        <div id="chart-container">
+            <svg id="request-chart" role="img" aria-label="График количества запросов"></svg>
+        </div>
+        <p id="chart-message" class="chart-message" aria-live="polite"></p>
+    </section>
+
+    <script>
+        const apiUrl = "{% url 'ip_terminal_api' %}";
+        const startInput = document.getElementById("period-start");
+        const speedInput = document.getElementById("speed");
+        const lengthInput = document.getElementById("length");
+        const intervalInput = document.getElementById("interval-count");
+        const chart = document.getElementById("request-chart");
+        const message = document.getElementById("chart-message");
+        const startButton = document.getElementById("start-button");
+        const pauseButton = document.getElementById("pause-button");
+        const stopButton = document.getElementById("stop-button");
+
+        function svgElement(name, attributes = {}, text = "") {
+            const element = document.createElementNS("http://www.w3.org/2000/svg", name);
+            for (const [key, value] of Object.entries(attributes)) {
+                element.setAttribute(key, value);
+            }
+            element.textContent = text;
+            return element;
+        }
+
+        let animationTimer = null;
+        let activeController = null;
+        let runToken = 0;
+        let displayedCounts = [];
+        let renderWindowStart = 0;
+        let isPaused = false;
+        let currentAdvance = null;
+
+        function setRunControls(isRunning) {
+            startButton.hidden = isRunning;
+            pauseButton.hidden = !isRunning;
+            stopButton.hidden = !isRunning;
+        }
+
+        function renderChart() {
+            chart.replaceChildren();
+            if (!displayedCounts.length) return;
+
+            const width = Math.max(chart.parentElement.clientWidth, displayedCounts.length * 55 + 100);
+            const height = 440;
+            const margin = { top: 30, right: 20, bottom: 65, left: 60 };
+            const plotWidth = width - margin.left - margin.right;
+            const plotHeight = height - margin.top - margin.bottom;
+            const maxCount = Math.max(1, ...displayedCounts);
+            const tickStep = Math.max(1, Math.ceil(maxCount / 5));
+            const stepSeconds = Number(lengthInput.value) / Number(intervalInput.value);
+
+            chart.setAttribute("viewBox", `0 0 ${width} ${height}`);
+            chart.setAttribute("width", width);
+            chart.setAttribute("height", height);
+
+            for (let tick = 0; tick <= maxCount; tick += tickStep) {
+                const y = margin.top + plotHeight - (tick / maxCount) * plotHeight;
+                chart.append(
+                    svgElement("line", { x1: margin.left, y1: y, x2: width - margin.right, y2: y, stroke: "#ddd" }),
+                    svgElement("text", { x: margin.left - 10, y: y + 4, "text-anchor": "end", fill: "#333", "font-size": 12 }, String(tick))
+                );
+            }
+
+            chart.append(
+                svgElement("text", {
+                    x: 16, y: margin.top + plotHeight / 2,
+                    transform: `rotate(-90 16 ${margin.top + plotHeight / 2})`,
+                    "text-anchor": "middle", fill: "#222", "font-size": 14
+                }, "Количество запросов"),
+                svgElement("line", { x1: margin.left, y1: margin.top + plotHeight, x2: width - margin.right, y2: margin.top + plotHeight, stroke: "#555" })
+            );
+
+            const slotWidth = plotWidth / Math.max(1, displayedCounts.length - 1);
+            const points = [];
+            displayedCounts.forEach((count, index) => {
+                const x = displayedCounts.length === 1 ? margin.left : margin.left + index * slotWidth;
+                const y = margin.top + plotHeight - (count / maxCount) * plotHeight;
+                points.push(`${x},${y}`);
+                chart.append(
+                    svgElement("circle", { cx: x, cy: y, r: 4, fill: "#3978c5" }),
+                    svgElement("text", {
+                        x, y: margin.top + plotHeight + 22,
+                        "text-anchor": "middle", fill: "#333", "font-size": 12
+                    }, String(Math.round(renderWindowStart + index * stepSeconds)))
+                );
+            });
+
+            chart.append(svgElement("polyline", {
+                points: points.join(" "),
+                fill: "none",
+                stroke: "#3978c5",
+                "stroke-width": 3,
+                "stroke-linejoin": "round",
+                "stroke-linecap": "round"
+            }));
+        }
+
+        function stopRun() {
+            if (animationTimer) {
+                window.clearTimeout(animationTimer);
+                animationTimer = null;
+            }
+            runToken += 1;
+            activeController?.abort();
+            activeController = null;
+            isPaused = false;
+            currentAdvance = null;
+            pauseButton.textContent = "Пауза";
+            setRunControls(false);
+        }
+
+        async function fetchCount(timeStamp, bucketWidth) {
+            activeController?.abort();
+            activeController = new AbortController();
+            const csrfToken = document.querySelector("[name=csrfmiddlewaretoken]").value;
+            const response = await fetch(apiUrl, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": csrfToken
+                },
+                body: JSON.stringify({
+                    date_from: startInput.value,
+                    time_stamp: timeStamp,
+                    bucket_width: bucketWidth
+                }),
+                signal: activeController.signal,
+                cache: "no-store"
+            });
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(data.error || `Ошибка сервера (${response.status})`);
+            }
+            return {
+                count: data,
+                lastRequestOffset: Number(response.headers.get("X-Last-Request-Offset"))
+            };
+        }
+
+        async function startRun() {
+            stopRun();
+            const token = runToken;
+            const length = Number(lengthInput.value);
+            const intervals = Number(intervalInput.value);
+            if (!startInput.value || !Number.isInteger(length) || length < 1 ||
+                !Number.isInteger(intervals) || intervals < 1) {
+                message.textContent = "Проверьте параметры периода.";
+                return;
+            }
+
+            const stepSeconds = length / intervals;
+            displayedCounts = [];
+            renderWindowStart = 0;
+            message.textContent = "";
+            isPaused = false;
+            setRunControls(true);
+            renderChart();
+
+            let step = 0;
+            let lastRequestOffset = null;
+
+            async function advance() {
+                if (token !== runToken || isPaused) return;
+                const timeStamp = step * stepSeconds;
+                try {
+                    const result = await fetchCount(timeStamp, stepSeconds);
+                    if (token !== runToken || isPaused) return;
+                    const count = result.count;
+                    if (result.lastRequestOffset >= 0) {
+                        lastRequestOffset = result.lastRequestOffset;
+                    }
+
+                    if (displayedCounts.length === intervals) {
+                        displayedCounts.shift();
+                        renderWindowStart += stepSeconds;
+                    }
+                    displayedCounts.push(Number(count));
+                    renderChart();
+
+                    step += 1;
+                    if (lastRequestOffset !== null &&
+                        renderWindowStart > lastRequestOffset + length) {
+                        stopRun();
+                        return;
+                    }
+                    const speed = Number(speedInput.value);
+                    animationTimer = window.setTimeout(advance, Math.max(40, 1000 / speed));
+                } catch (error) {
+                    if (error.name === "AbortError") return;
+                    message.textContent = `Не удалось загрузить данные: ${error.message}`;
+                    stopRun();
+                }
+            }
+
+            currentAdvance = advance;
+            advance();
+        }
+
+        document.getElementById("filters").addEventListener("submit", event => {
+            event.preventDefault();
+            startRun();
+        });
+
+        pauseButton.addEventListener("click", () => {
+            if (isPaused) {
+                isPaused = false;
+                pauseButton.textContent = "Пауза";
+                currentAdvance?.();
+                return;
+            }
+            isPaused = true;
+            if (animationTimer) {
+                window.clearTimeout(animationTimer);
+                animationTimer = null;
+            }
+            activeController?.abort();
+            pauseButton.textContent = "Продолжить";
+        });
+
+        stopButton.addEventListener("click", stopRun);
+
+        window.addEventListener("resize", renderChart);
+    </script>
+{% endblock %}

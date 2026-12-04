@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Статистика запросов{% endblock %}</title>
+    {% load static %}
+    <link rel="stylesheet" href="{% static 'styles.css' %}">
+    {% block styles %}{% endblock %}
+</head>
+<body>
+    <div class="app-shell">
+        <header class="site-header">
+            <a class="admin-link" href="{% url 'admin:index' %}">Админ-панель</a>
+            <nav class="site-nav" aria-label="Основная навигация">
+                <a href="{% url 'most_requested' %}" class="{% if request.resolver_match.url_name == 'most_requested' %}active{% endif %}">
+                    IP-адреса
+                </a>
+                <a href="{% url 'most_path' %}" class="{% if request.resolver_match.url_name == 'most_path' %}active{% endif %}">
+                    Пути
+                </a>
+                <a href="{% url 'ip_terminal' %}" class="{% if request.resolver_match.url_name == 'ip_terminal' %}active{% endif %}">
+                    Терминал
+                </a>
+            </nav>
+        </header>
+        <main class="app-main">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</body>
+</html>
