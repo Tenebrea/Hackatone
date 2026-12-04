@@ -1,13 +1,24 @@
+import ipaddress
+import json
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+from django.core.cache import cache
 from django.db.models import Count
-from django.http import HttpResponse, HttpResponseBadRequest
+from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import render
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from .models import WebRequest
+from .utils import API_NINJAS_KEY
 
 DEFAULT_LIMIT = 5
 MAX_LIMIT = 100
+
+IP_LOOKUP_URL = "https://api.api-ninjas.com/v1/iplookup"
+IP_LOOKUP_TTL = 60 * 60 * 24
 
 
 def _aware(value):
@@ -52,8 +63,30 @@ def most_requested(request):
     return render(request, "most-request.html", {"requests": requests})
 
 
-def get_ip(request):
-    ip = request.GET.get("ip")
+def get_ip(request, ip=None):
+    ip = (ip or request.GET.get("ip", "")).strip()
     if not ip:
-        return HttpResponseBadRequest("Missing ip parameter")
-    return HttpResponse(ip, content_type="text/plain")
+        return JsonResponse({"error": "Missing ip parameter"}, status=400)
+
+    try:
+        ip = str(ipaddress.ip_address(ip))
+    except ValueError:
+        return JsonResponse({"error": "Invalid IP address"}, status=400)
+
+    cache_key = f"ip-lookup:{ip}"
+    data = cache.get(cache_key)
+    if data is None:
+        url = f"{IP_LOOKUP_URL}?{urlencode({'address': ip})}"
+        api_request = Request(url, headers={"X-Api-Key": API_NINJAS_KEY})
+        try:
+            with urlopen(api_request, timeout=10) as response:
+                data = json.load(response)
+        except HTTPError as exc:
+            if exc.code == 429:
+                return JsonResponse({"error": "Rate limit exceeded"}, status=429)
+            return JsonResponse({"error": "IP lookup failed"}, status=502)
+        except (URLError, TimeoutError, ValueError):
+            return JsonResponse({"error": "IP lookup unavailable"}, status=502)
+        cache.set(cache_key, data, IP_LOOKUP_TTL)
+
+    return JsonResponse(data)
