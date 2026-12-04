@@ -1,6 +1,7 @@
 # Virtual environment
 .venv/
 venv/
+db.sqlite3
 
 # Python bytecode / caches
 __pycache__/
