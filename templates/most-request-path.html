@@ -4,50 +4,20 @@
 
 {% block styles %}
     <style>
-        body {
-            max-width: 1100px;
-            margin: 2rem auto;
-            padding: 0 1rem;
-            font-family: sans-serif;
-        }
-
-        form {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: end;
-            gap: 1rem;
-        }
-
-        label {
-            display: grid;
-            gap: 0.4rem;
-        }
-
-        input, button {
-            box-sizing: border-box;
-            min-height: 2.5rem;
-            padding: 0.4rem 0.6rem;
-            font: inherit;
-        }
-
-        #chart-container {
-            overflow-x: auto;
-            margin-top: 1.5rem;
-        }
-
-        #request-chart {
-            display: block;
-        }
-
-        #chart-message {
-            color: #555;
-        }
+        #chart-container { overflow-x: auto; }
+        #request-chart { display: block; }
     </style>
 {% endblock %}
 
 {% block content %}
+    <div class="page-heading">
+        <div>
+            <p class="eyebrow">Аналитика маршрутов</p>
+            <h1>Самые запрашиваемые пути</h1>
+        </div>
+    </div>
     {% csrf_token %}
-    <form id="filters">
+    <form id="filters" class="filter-card">
         <label>
             Начало периода:
             <input id="period-start" name="date_from" type="datetime-local" step="1"
@@ -64,11 +34,18 @@
         </label>
     </form>
 
-    <h2>Запросов</h2>
-    <div id="chart-container">
-        <svg id="request-chart" role="img" aria-label="Количество запросов по полным путям"></svg>
-    </div>
-    <p id="chart-message" aria-live="polite"></p>
+    <section class="chart-card">
+        <div class="chart-header">
+            <div>
+                <p class="eyebrow">Рейтинг</p>
+                <h2>Количество запросов</h2>
+            </div>
+        </div>
+        <div id="chart-container">
+            <svg id="request-chart" role="img" aria-label="Количество запросов по полным путям"></svg>
+        </div>
+        <p id="chart-message" class="chart-message" aria-live="polite"></p>
+    </section>
 
     <script>
         const apiUrl = "{% url 'most_path_api' %}";

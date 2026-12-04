@@ -4,87 +4,65 @@
 
 {% block styles %}
     <style>
-        body {
-            max-width: 1100px;
-            margin: 2rem auto;
-            padding: 0 1rem;
-            font-family: sans-serif;
-        }
-
-        form {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: end;
-            gap: 1rem;
-        }
-
-        label {
-            display: grid;
-            gap: 0.4rem;
-        }
-
-        input, button {
-            box-sizing: border-box;
-            min-height: 2.5rem;
-            padding: 0.4rem 0.6rem;
-            font: inherit;
-        }
-
         #speed-control {
             min-width: 220px;
         }
-
-        #chart-container {
-            overflow-x: auto;
-            margin-top: 1.5rem;
-        }
-
-        #request-chart {
-            display: block;
-            max-width: 100%;
-        }
-
-        #chart-message {
-            color: #555;
-        }
+        #chart-container { overflow-x: auto; }
+        #request-chart { display: block; max-width: 100%; }
     </style>
 {% endblock %}
 
 {% block content %}
+    <div class="page-heading">
+        <div>
+            <p class="eyebrow">Наблюдение в реальном времени</p>
+            <h1>IP Terminal</h1>
+        </div>
+    </div>
     {% csrf_token %}
-    <form id="filters">
+    <form id="filters" class="filter-card terminal-controls">
         <label>
             Дата и время начала:
-            <input id="period-start" name="date_from" type="datetime-local" step="1"
-                   value="{{ date_from }}" required>
+            <input id="period-start" name="datetime_from" type="datetime-local" step="1"
+                   value="{{ datetime_from }}" required>
         </label>
         <label>
             Скорость:
             <select id="speed" name="speed">
-                <option value="1" selected>x1</option>
-                <option value="2">x2</option>
-                <option value="4">x4</option>
-                <option value="8">x8</option>
-                <option value="16">x16</option>
+                <option value="1" {% if speed == 1 %}selected{% endif %}>x1</option>
+                <option value="2" {% if speed == 2 %}selected{% endif %}>x2</option>
+                <option value="4" {% if speed == 4 %}selected{% endif %}>x4</option>
+                <option value="8" {% if speed == 8 %}selected{% endif %}>x8</option>
+                <option value="16" {% if speed == 16 %}selected{% endif %}>x16</option>
             </select>
         </label>
         <label>
             Длина:
-            <input id="length" name="length" type="number" min="1" step="1" value="60" required>
+            <input id="length" name="length" type="number" min="1" step="1" value="{{ length }}" required>
         </label>
         <label>
             Количество интервалов:
-            <input id="interval-count" name="interval_count" type="number" min="1" step="1" value="12" required>
+            <input id="interval-count" name="interval_count" type="number" min="1" step="1"
+                   value="{{ interval_count }}" required>
         </label>
         <button id="start-button" type="submit">Запустить</button>
         <button id="pause-button" type="button" hidden>Пауза</button>
         <button id="stop-button" type="button" hidden>Стоп</button>
     </form>
 
-    <div id="chart-container">
-        <svg id="request-chart" role="img" aria-label="График количества запросов"></svg>
-    </div>
-    <p id="chart-message" aria-live="polite"></p>
+    <section class="chart-card">
+        <div class="chart-header">
+            <div>
+                <p class="eyebrow">Поток данных</p>
+                <h2>Количество запросов</h2>
+            </div>
+            <span class="live-indicator"><span></span> Live</span>
+        </div>
+        <div id="chart-container">
+            <svg id="request-chart" role="img" aria-label="График количества запросов"></svg>
+        </div>
+        <p id="chart-message" class="chart-message" aria-live="polite"></p>
+    </section>
 
     <script>
         const apiUrl = "{% url 'ip_terminal_api' %}";
@@ -197,9 +175,13 @@
         async function fetchCount(timeStamp, bucketWidth) {
             activeController?.abort();
             activeController = new AbortController();
+            const csrfToken = document.querySelector("[name=csrfmiddlewaretoken]").value;
             const response = await fetch(apiUrl, {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": csrfToken
+                },
                 body: JSON.stringify({
                     date_from: startInput.value,
                     time_stamp: timeStamp,

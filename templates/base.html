@@ -4,33 +4,32 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}Статистика запросов{% endblock %}</title>
-    <style>
-        .site-header {
-            margin-bottom: 2rem;
-            padding-bottom: 1rem;
-            border-bottom: 1px solid #ddd;
-        }
-
-        .site-nav {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.75rem 1.5rem;
-        }
-
-        .site-nav a {
-            color: #1769aa;
-        }
-    </style>
+    {% load static %}
+    <link rel="stylesheet" href="{% static 'styles.css' %}">
     {% block styles %}{% endblock %}
 </head>
 <body>
-    <header class="site-header">
-        <nav class="site-nav" aria-label="Основная навигация">
-            <a href="{% url 'most_requested' %}">Самые запрашиваемые IP</a>
-            <a href="{% url 'most_path' %}">Самые запрашиваемые пути</a>
-            <a href="{% url 'ip_terminal' %}">IP Terminal</a>
-        </nav>
-    </header>
-    {% block content %}{% endblock %}
+    <div class="app-shell">
+        <header class="site-header">
+            <a class="brand" href="{% url 'most_requested' %}" aria-label="На главную">
+                <span class="brand-mark">L</span>
+                <span>Logscope</span>
+            </a>
+            <nav class="site-nav" aria-label="Основная навигация">
+                <a href="{% url 'most_requested' %}" class="{% if request.resolver_match.url_name == 'most_requested' %}active{% endif %}">
+                    IP-адреса
+                </a>
+                <a href="{% url 'most_path' %}" class="{% if request.resolver_match.url_name == 'most_path' %}active{% endif %}">
+                    Пути
+                </a>
+                <a href="{% url 'ip_terminal' %}" class="{% if request.resolver_match.url_name == 'ip_terminal' %}active{% endif %}">
+                    Термinal
+                </a>
+            </nav>
+        </header>
+        <main class="app-main">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
 </body>
 </html>
