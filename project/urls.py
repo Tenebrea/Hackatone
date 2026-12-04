@@ -32,4 +32,7 @@ urlpatterns = [
     path('api/ip-terminal/', views.graph_request, name='ip_terminal_api'),
     path('ip/info/', views.get_ip, name='ip_info'),
     re_path(r'^ip/(?:(?P<ip>[^/]+)/)?$', views.get_ip, name='get_ip'),
+    path('graph/', views.graph_screen, name='graph_screen'),
+    path('graph/request/', views.graph_request, name='graph_request'),
+    path('attacks/', views.attacks, name='attacks'),
 ]

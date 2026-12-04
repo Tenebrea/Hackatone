@@ -13,6 +13,7 @@ from django.shortcuts import render, redirect
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from .attack_detection import ATTACK_CATEGORIES
 from .models import WebRequest
 from .utils import API_NINJAS_KEY
 
@@ -31,7 +32,32 @@ def _aware(value):
     return value
 
 
-def _most_requested_data(request):
+def _date_range(request):
+    """Parse date_from/date_to, defaulting missing bounds to the log range."""
+    start = _aware(parse_datetime(request.GET.get("date_from", "")))
+    end = _aware(parse_datetime(request.GET.get("date_to", "")))
+    if request.GET.get("date_from") and start is None:
+        return None, None, "Invalid start"
+    if request.GET.get("date_to") and end is None:
+        return None, None, "Invalid end"
+
+    if start is None or end is None:
+        bounds = WebRequest.objects.aggregate(
+            earliest=Min("date_time"),
+            latest=Max("date_time"),
+        )
+        if start is None:
+            start = bounds["earliest"]
+        if end is None:
+            end = bounds["latest"]
+
+    if start and end and start > end:
+        return None, None, "start must be before end"
+
+    return start, end, None
+
+
+def most_requested(request):
     try:
         limit = int(request.GET.get("max", DEFAULT_LIMIT))
     except (TypeError, ValueError):
@@ -332,13 +358,80 @@ def graph_screen(request):
         request,
         GRAPH_TEMPLATE,
         {
-            "datetime_from": (
-                timezone.localtime(datetime_from).strftime("%Y-%m-%dT%H:%M:%S")
-                if datetime_from
-                else ""
-            ),
-            "length": length,
-            "interval_count": interval_count,
-            "speed": speed,
+            "datetime_from": datetime_from,
+            "interval": interval,
+        },
+    )
+
+
+ATTACKS_TEMPLATE = "attacks.html"
+
+
+def _wants_json(request):
+    fmt = request.GET.get("format", "").lower()
+    if fmt == "json":
+        return True
+    if fmt == "html":
+        return False
+    accept = request.headers.get("Accept", "")
+    if not accept:
+        return True
+    return "text/html" not in accept and "application/xhtml+xml" not in accept
+
+
+def attacks(request):
+    start, end, error = _date_range(request)
+    if error:
+        return HttpResponseBadRequest(error)
+
+    qs = WebRequest.objects.filter(attack_category__isnull=False)
+    if start:
+        qs = qs.filter(date_time__gte=start)
+    if end:
+        qs = qs.filter(date_time__lte=end)
+
+    counts = {name: 0 for name in ATTACK_CATEGORIES}
+    rows = (
+        qs.values("attack_category__name")
+        .annotate(amount=Count("id"))
+        .order_by("attack_category__name")
+    )
+    for row in rows:
+        name = row["attack_category__name"]
+        if name in counts:
+            counts[name] = row["amount"]
+
+    categories = [
+        {"category": name, "amount": counts[name]}
+        for name in ATTACK_CATEGORIES
+    ]
+    total = sum(counts.values())
+
+    if _wants_json(request):
+        return JsonResponse(
+            {
+                "date_from": start.isoformat() if start else None,
+                "date_to": end.isoformat() if end else None,
+                "total": total,
+                "categories": categories,
+                "counts": counts,
+            }
+        )
+
+    max_amount = max(counts.values(), default=0)
+    for item in categories:
+        item["percent"] = (
+            item["amount"] * 100 / max_amount if max_amount else 0
+        )
+        item["share"] = item["amount"] * 100 / total if total else 0
+
+    return render(
+        request,
+        ATTACKS_TEMPLATE,
+        {
+            "categories": categories,
+            "total": total,
+            "date_from": start,
+            "date_to": end,
         },
     )
