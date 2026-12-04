@@ -1,9 +1,3 @@
-<<<<<<< HEAD
-from django.shortcuts import render
-
-
-
-=======
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import render
 
@@ -29,4 +23,3 @@ def get_ip(request):
     if not ip:
         return HttpResponseBadRequest("Missing ip parameter")
     return HttpResponse(ip, content_type="text/plain")
->>>>>>> origin/frontend
