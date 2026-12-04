@@ -4,6 +4,7 @@ venv/
 
 # Python bytecode / caches
 __pycache__/
+project/__pycache__/
 *.py[cod]
 
 # Logs and large runtime data
