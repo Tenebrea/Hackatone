@@ -8,7 +8,7 @@ from django.core.cache import cache
 from django.db.models import Count, F, Max, Min, TextField, Value
 from django.db.models.functions import Coalesce, Length, NullIf, StrIndex, Substr
 from django.http import HttpResponseBadRequest, JsonResponse
-from django.shortcuts import render
+from django.shortcuts import render, redirect
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -167,4 +167,68 @@ def most_requested_path(request):
         request,
         "most-request-path.html",
         {"requests": requests, "full_path": full_path},
+    )
+
+GRAPH_SESSION_KEY = "graph_params"
+GRAPH_DEFAULT_INTERVAL = 3600
+GRAPH_TEMPLATE = "graph-screen.html"
+
+
+def _graph_params(request):
+    source = request.POST if request.method == "POST" else request.GET
+    raw_datetime = source.get("datetime_from")
+    raw_interval = source.get("interval")
+
+    if not raw_datetime or raw_interval is None:
+        return None, "Missing datetime_from or interval"
+
+    datetime_from = _aware(parse_datetime(raw_datetime))
+    if datetime_from is None:
+        return None, "Invalid datetime_from"
+
+    try:
+        interval = int(raw_interval)
+    except (TypeError, ValueError):
+        return None, "Invalid interval"
+    if interval <= 0:
+        return None, "Interval must be positive"
+
+    return {
+        "datetime_from": datetime_from.isoformat(),
+        "interval": interval,
+    }, None
+
+
+def graph_request(request):
+    params, error = _graph_params(request)
+    if error:
+        return HttpResponseBadRequest(error)
+
+    request.session[GRAPH_SESSION_KEY] = params
+    return redirect("graph_screen")
+
+
+def graph_screen(request):
+    if request.method == "POST" or (
+        request.GET.get("datetime_from") and request.GET.get("interval")
+    ):
+        return graph_request(request)
+
+    params = request.session.get(GRAPH_SESSION_KEY, {})
+    datetime_from = params.get("datetime_from")
+    interval = params.get("interval")
+
+    if datetime_from is None:
+        earliest = WebRequest.objects.aggregate(earliest=Min("date_time"))["earliest"]
+        datetime_from = earliest.isoformat() if earliest else None
+    if interval is None:
+        interval = GRAPH_DEFAULT_INTERVAL
+
+    return render(
+        request,
+        GRAPH_TEMPLATE,
+        {
+            "datetime_from": datetime_from,
+            "interval": interval,
+        },
     )
