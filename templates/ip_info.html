@@ -1,55 +1,18 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Информация об IP-адресе {{ ip.address }}</title>
-    <style>
-        body {
-            max-width: 760px;
-            margin: 2rem auto;
-            padding: 0 1rem;
-            font-family: sans-serif;
-            color: #222;
-        }
+{% extends "base.html" %}
 
-        h1 {
-            overflow-wrap: anywhere;
-        }
+{% block title %}Информация об IP-адресе {{ ip.address }}{% endblock %}
 
-        dl {
-            margin: 1.5rem 0;
-        }
+{% block content %}
+    <div class="ip-hero">
+        <div class="ip-hero-icon">IP</div>
+        <div>
+            <p class="eyebrow">Информация об адресе</p>
+            <h1>{{ ip.address }}</h1>
+        </div>
+    </div>
 
-        .info-row {
-            display: grid;
-            grid-template-columns: minmax(12rem, 1fr) 2fr;
-            gap: 1rem;
-            padding: 0.75rem 0;
-            border-bottom: 1px solid #ddd;
-        }
-
-        dt {
-            font-weight: 600;
-        }
-
-        dd {
-            margin: 0;
-            overflow-wrap: anywhere;
-        }
-
-        @media (max-width: 520px) {
-            .info-row {
-                grid-template-columns: 1fr;
-                gap: 0.3rem;
-            }
-        }
-    </style>
-</head>
-<body>
-    <h1>Информация об IP-адресе: {{ ip.address }}</h1>
-
-    <dl>
+    <div class="ip-card">
+        <dl>
         <div class="info-row"><dt>Валидный адрес</dt><dd>{{ ip.is_valid }}</dd></div>
         <div class="info-row"><dt>Страна</dt><dd>{{ ip.country }}</dd></div>
         <div class="info-row"><dt>Код страны</dt><dd>{{ ip.country_code }}</dd></div>
@@ -88,6 +51,6 @@
         <div class="info-row"><dt>Название ASN</dt><dd>{{ ip.asn_name }}</dd></div>
         <div class="info-row"><dt>Маршрут</dt><dd>{{ ip.route }}</dd></div>
         <div class="info-row"><dt>Email для жалоб</dt><dd>{{ ip.abuse_email }}</dd></div>
-    </dl>
-</body>
-</html>
+        </dl>
+    </div>
+{% endblock %}
